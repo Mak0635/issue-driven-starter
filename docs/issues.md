@@ -15,12 +15,12 @@ GitHub で **New issue → 「タスク」** を選び、下の各カードの�
 - [ ] README を全員で読む（特に「4. 時間割」「7. ルール」「8. 設計図」）
 - [ ] A・B・C をだれがやるか決めて、README の表に名前を書く
 - [ ] ラベルを作る: `担当:A` `担当:B` `担当:C` `MVP` `おまけ` `バグ`
-- [ ] このファイルの #2〜#15 を Issue として立て、Assignees とラベルをつける
+- [ ] このファイルの #2〜#19 を Issue として立て、Assignees とラベルをつける
 - [ ] Settings → Branches で main を保護する（できれば。PRなしで push できないように）
 - [ ] 連絡用のチャット（Slack / Discord / LINE など）を決める
 
 ### 完了条件
-- Issue が #15 まで立っていて、全部に担当者がついている
+- Issue が #19 まで立っていて、全部に担当者がついている
 
 ---
 
@@ -41,7 +41,7 @@ GitHub で **New issue → 「タスク」** を選び、下の各カードの�
   - `<script src="https://cdn.tailwindcss.com"></script>`
   - `@yield('content')` と `@stack('scripts')`
 - [ ] `participant.blade.php` / `screen.blade.php` / `speaker.blade.php` を、中身「準備中」だけで作る
-- [ ] `routes/web.php` に `/` `/screen` `/speaker` を作る
+- [ ] `routes/web.php` に `/`（入口）`/participant` `/speaker/login` `/speaker` `/screen` を作る（docs/laravel-setup.md の手順5）
 - [ ] `public/js/participant.js` `screen.js` `speaker.js` を空で作る
 - [ ] README の「起動のしかた」を実際の手順に書き直す
 - [ ] PR → マージしたらチャットで「Laravel できたよ！ pull してね」と伝える
@@ -282,3 +282,78 @@ GitHub で **New issue → 「タスク」** を選び、下の各カードの�
 - [ ] README「2. 使う道具」の **範囲外の技術と理由** を最終確認
 - [ ] README「起動のしかた」が正しいか、新しく clone して確認
 - [ ] 提出物（リポジトリURL・説明など）を課題の指示どおりに提出
+
+---
+
+## #16 入口の画面（参加者／講演者を選ぶ）
+担当: 講演者＋まとめ役 / 目安 30分 / ラベル: `MVP`
+📘 コードは [docs/laravel-setup.md](laravel-setup.md) の手順6（`home.blade.php`）
+
+### 概要
+Zoom のチャットに送るリンク（`/`）から入って、「参加者」か「講演者」を選べるようにする。
+
+### やること
+- [ ] `resources/views/home.blade.php`：「参加者として入る」（`/participant` へ）、「講演者として入る」（`/speaker/login` へ）の2つのボタン
+- [ ] 「参加者の投稿は匿名です。名前の入力はいりません。」と書く
+- [ ] パソコン幅でもスマホ幅でも、ボタンが押しやすい大きさ
+
+### 完了条件
+- `http://localhost:8080/` で入口が出て、2つのボタンでそれぞれの画面に進める
+
+---
+
+## #17 講演者のパスワード
+担当: スクリーン＋裏側担当（コントローラー・ルート・設定）＋講演者＋まとめ役（パスワード入力の画面） / 目安 1時間 / ラベル: `MVP`
+📘 コードは [docs/api-guide.md](api-guide.md) の 6、設定は [docs/laravel-setup.md](laravel-setup.md) の手順3
+
+### 概要
+講演者だけが講演者画面・スクリーン・「回答する」を使えるようにする。
+
+### やること
+- [ ] （裏側）`.env` と `.env.example` に `SPEAKER_PASSWORD=mutalk2026`、`config/app.php` に `'speaker_password' => env('SPEAKER_PASSWORD')`
+- [ ] （裏側）`SpeakerController`（loginForm / login / logout / speaker / screen）
+- [ ] （裏側）`routes/web.php`：`/speaker/login`（GET・POST、POST は `throttle:5,1`）、`/speaker/logout`、`/speaker`、`/screen`
+- [ ] （裏側）`answer` と `done` の最初に `abort_unless(session('is_speaker'), 403)`
+- [ ] （まとめ役）`resources/views/speaker-login.blade.php`：パスワード欄、`@csrf`、`@error('password')`、入口に戻るリンク
+- [ ] （まとめ役）講演者画面に「講演者をやめる」ボタン（`POST /speaker/logout`）
+
+### 完了条件
+- まちがったパスワードでは入れず、「パスワードがちがいます」と出る
+- ログインしないと `/speaker` と `/screen` が開けない
+- シークレットウィンドウの Console から `answer` を送ると 403
+
+---
+
+## #18 講演者画面: 「スクリーンを開く」と参加者画面の小窓
+担当: 講演者＋まとめ役 / 目安 30分 / ラベル: `MVP`（小窓は `おまけ`）
+
+### やること
+- [ ] 講演者画面の上に「スクリーンを開く」ボタン：`<a href="/screen" target="_blank" rel="noopener">`。新しいタブで開き、Zoom で画面共有する
+- [ ] ⭐ 「参加者画面を見る」ボタンで、横に `<iframe src="/participant" class="h-[720px] w-[390px] rounded-[32px] border">` を出す／しまう（`hidden` で切りかえ。`hidden` をつける要素に `flex` などをつけない）
+- [ ] 小窓の上に「見るだけにしてください（押すと参加者1人分として数えられます）」と書く
+
+### 完了条件
+- 「スクリーンを開く」で新しいタブにスクリーンが開く
+- 小窓の参加者画面がスマホ幅の見た目で出て、数秒ごとに更新される
+
+---
+
+## #19 ⭐ 参加者画面: パソコン幅（2列）のレスポンシブ
+担当: 参加者担当 / 目安 1時間 / ラベル: `おまけ`
+**#10 が動いてから取りかかる**
+
+### 概要
+パソコンで参加者画面だけを開いた時は広く使い、Zoom と並べてせまくした時はスマホ幅になるようにする。CSS は書かず、Tailwind の `lg:`（幅 1024px 以上）の class を足すだけで作る。
+
+### やること
+- [ ] 一番外の箱：`lg:grid lg:h-screen lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_auto_minmax(0,1fr)] lg:gap-x-6 lg:px-6`
+- [ ] 上に固定している `#pin`（いま回答中＋タブ）に `lg:contents`（広い時は箱をなくして、中身を直接並べる）
+- [ ] 置き場所：ヘッダー＝上の段ぜんぶ、タブ＝左の2段目、一覧 `#list`＝左の3段目（`lg:overflow-y-auto` で一覧だけスクロール）、いま回答中＝右の2段目、記入欄 `#form`＝右の3段目（`lg:static`）
+- [ ] JS：スクロールする場所を幅で切りかえる（`matchMedia('(min-width: 1024px)')` が true なら `#list`、false ならページ全体）。未読の線・位置を守る処理・一番下へ移動、の3か所
+- [ ] ウィンドウの幅を変えた時も、そのまま使えるか確認
+
+### 完了条件
+- パソコンで全画面にすると2列、ウィンドウをせまくするとスマホ幅になる
+- どちらの幅でも、新着で読んでいる位置がずれず、未読の線が出る
+- 講演者画面の小窓（幅 390px）ではスマホ幅で出る
+

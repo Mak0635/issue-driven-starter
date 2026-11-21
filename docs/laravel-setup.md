@@ -128,6 +128,24 @@ SESSION_DRIVER=file
 - Laravel 11 は最初 `database` になっていて、画面が `/api/state` を呼ぶたびに（参加者100人なら毎秒30回以上）データベースに書き込みが起きます。`file` にすると、この書き込みがなくなります。
 - セッションは「匿名のしるし（`visitor_id`）」に使うので、なくしてはいけません。保存場所を変えるだけです。
 
+### 講演者のパスワード
+
+同じ `.env` の一番下に、講演者のパスワードを足します。`.env.example` にも同じ行を足します（採点する人やチームの2人も使えるように）。
+
+```
+SPEAKER_PASSWORD=mutalk2026
+```
+
+`config/app.php` の `return [` の中（どこでもよい）に1行足して、コードからは `config('app.speaker_password')` で読めるようにします。
+
+```php
+    // 講演者のパスワード（.env の SPEAKER_PASSWORD）
+    'speaker_password' => env('SPEAKER_PASSWORD'),
+```
+
+- パスワードを **コードに直接書かない** のは、GitHub に公開されるコードに秘密を残さないためです。
+- `env()` は `config/` の中だけで使い、ほかの場所では `config()` で読みます（Laravel の決まり）。
+
 アプリの鍵は `create-project` が作ってくれます。`.env` の `APP_KEY=` が空のときだけ、次を実行します。
 
 ```bash
@@ -142,7 +160,7 @@ docker compose exec app php artisan config:clear
 
 ---
 
-## 4. コントローラーを作る（2個）
+## 4. コントローラーを作る（3個）
 
 **`web.php` より先に作ります。** 存在しないコントローラーを `web.php` に書くと、エラーになるためです。
 
@@ -154,7 +172,11 @@ docker compose exec app php artisan make:controller PostController
 docker compose exec app php artisan make:controller ReactionController
 ```
 
-`app/Http/Controllers/` に 2 つのファイルができます。
+```bash
+docker compose exec app php artisan make:controller SpeakerController
+```
+
+`app/Http/Controllers/` に 3 つのファイルができます。
 
 | コントローラー | メソッド | やること | 中身を書く Issue |
 | --- | --- | --- | --- |
@@ -162,6 +184,8 @@ docker compose exec app php artisan make:controller ReactionController
 | | `store` | 質問・感想を保存する | #7 |
 | | `answer` | 質問を「回答中」にする | #9 |
 | | `done` | 質問を「回答済み」にする | #9 |
+| SpeakerController | `loginForm` / `login` / `logout` | 講演者のパスワード入力・確認・やめる | #17 |
+| | `speaker` / `screen` | 講演者だけに講演者画面・スクリーンを見せる | #17 |
 | ReactionController | `toggle` | 絵文字・👍・❤️ を付ける／外す | #8 |
 
 今はメソッドの**形だけ**入れておきます（中身は #7〜#9 で書きます）。
@@ -224,6 +248,8 @@ class ReactionController extends Controller
 }
 ```
 
+`app/Http/Controllers/SpeakerController.php` は、中身まで [docs/api-guide.md の 6](api-guide.md#6-講演者のパスワードspeakercontroller) のコードをそのまま入れます（短いので、ここで完成させます）。
+
 > `Post $post` を使っているので、手順 9 で `Post` モデルを作るまでは API を呼ぶとエラーになります。**今はそれで正常** です。
 
 ---
@@ -237,12 +263,21 @@ class ReactionController extends Controller
 
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\ReactionController;
+use App\Http\Controllers\SpeakerController;
 use Illuminate\Support\Facades\Route;
 
-// 画面（Blade を返すだけなのでコントローラーはいらない）
-Route::view('/', 'participant');       // 参加者画面
-Route::view('/screen', 'screen');      // スクリーン画面
-Route::view('/speaker', 'speaker');    // 講演者画面
+// だれでも開ける画面（Blade を返すだけなのでコントローラーはいらない）
+Route::view('/', 'home');                          // 入口（参加者／講演者を選ぶ）
+Route::view('/participant', 'participant');        // 参加者画面
+
+// 講演者のログイン（POST は1分に5回まで。何度もパスワードを試せないように）
+Route::get('/speaker/login', [SpeakerController::class, 'loginForm']);
+Route::post('/speaker/login', [SpeakerController::class, 'login'])->middleware('throttle:5,1');
+Route::post('/speaker/logout', [SpeakerController::class, 'logout']);
+
+// 講演者だけの画面（ログインしていなければ /speaker/login へ）
+Route::get('/speaker', [SpeakerController::class, 'speaker']);
+Route::get('/screen', [SpeakerController::class, 'screen']);
 
 // API（JavaScript から fetch で呼ぶ）
 Route::get('/api/state', [PostController::class, 'state']);
@@ -252,6 +287,7 @@ Route::post('/api/posts/{post}/done', [PostController::class, 'done']);
 Route::post('/api/posts/{post}/reactions', [ReactionController::class, 'toggle']);
 ```
 
+- 参加者画面は `/` から **`/participant` に引っこし** ました。`/` は入口です。
 - **API も `web.php` に書きます。** セッション（匿名のしるし）と CSRF 対策をそのまま使うためです。`routes/api.php` は作りません。
 - `{post}` と書くと、Laravel がその番号の投稿を探して `Post $post` に入れてくれます（ルートモデルバインディング）。
 
@@ -259,15 +295,17 @@ Route::post('/api/posts/{post}/reactions', [ReactionController::class, 'toggle']
 
 ## 6. 画面のファイル（Blade）を作る
 
-`resources/views/` に 4 つのファイルを作ります。
+`resources/views/` に 6 つのファイルを作ります。
 
 ```
 resources/views/
 ├── layouts/
-│   └── app.blade.php     ← 3 画面で共通の外側
-├── participant.blade.php ← B さんが作る
-├── screen.blade.php      ← C さんが作る
-└── speaker.blade.php     ← C さんが作る
+│   └── app.blade.php          ← 全画面で共通の外側（講演者＋まとめ役）
+├── home.blade.php             ← 入口（講演者＋まとめ役）
+├── speaker-login.blade.php    ← 講演者のパスワード入力（講演者＋まとめ役）
+├── participant.blade.php      ← 参加者担当
+├── screen.blade.php           ← スクリーン＋裏側担当
+└── speaker.blade.php          ← 講演者＋まとめ役
 ```
 
 `resources/views/layouts/app.blade.php`
@@ -320,6 +358,56 @@ resources/views/
 | `screen.blade.php` | スクリーン画面（準備中） | `js/screen.js` |
 | `speaker.blade.php` | 講演者画面（準備中） | `js/speaker.js` |
 
+入口とパスワード入力は、JS なしの短い画面です。最初からこの形で作れます（Tailwind だけ）。
+
+`resources/views/home.blade.php`
+
+```blade
+@extends('layouts.app')
+
+@section('title', 'MU TALK')
+
+@section('content')
+<main class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 px-6">
+    <p class="text-sm font-extrabold tracking-widest text-blue-600">MU TALK</p>
+    <h1 class="text-2xl font-black">講演会に参加する</h1>
+    <a href="/participant" class="rounded-full bg-blue-700 py-3 text-center font-bold text-white">参加者として入る</a>
+    <a href="/speaker/login" class="rounded-full border-2 border-blue-200 py-3 text-center font-bold text-blue-800">講演者として入る</a>
+    <p class="text-xs text-slate-500">参加者の投稿は匿名です。名前の入力はいりません。</p>
+</main>
+@endsection
+```
+
+`resources/views/speaker-login.blade.php`
+
+```blade
+@extends('layouts.app')
+
+@section('title', '講演者ログイン | MU TALK')
+
+@section('content')
+<main class="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-4 px-6">
+    <h1 class="text-xl font-black">講演者のパスワード</h1>
+    <form method="POST" action="/speaker/login" class="flex flex-col gap-3">
+        @csrf
+        <input type="password" name="password" required autofocus autocomplete="current-password"
+               class="rounded-xl border-2 border-blue-200 px-4 py-3" aria-label="パスワード">
+        @error('password')
+            <p class="text-sm font-bold text-pink-700">{{ $message }}</p>
+        @enderror
+        <button class="rounded-full bg-blue-700 py-3 font-bold text-white">講演者画面に入る</button>
+    </form>
+    <a href="/" class="text-sm text-slate-500 underline">入口に戻る</a>
+</main>
+@endsection
+```
+
+| 書き方 | 意味 |
+| --- | --- |
+| `@csrf` | フォームで POST するときの合言葉。ないと 419 エラー |
+| `type="password"` | 入力した文字を ●●● で隠す |
+| `@error('password')` | パスワードがちがったときに、コントローラーが返したメッセージを出す |
+
 ---
 
 ## 7. JS ファイルを空で作る
@@ -344,17 +432,19 @@ B さんは `participant.js`、C さんは `screen.js` と `speaker.js` に書�
 
 | URL | 出ればOK |
 | --- | --- |
-| http://localhost:8080/ | 参加者画面（準備中） |
-| http://localhost:8080/screen | スクリーン画面（準備中） |
-| http://localhost:8080/speaker | 講演者画面（準備中） |
+| http://localhost:8080/ | 入口（ボタン2つ） |
+| http://localhost:8080/participant | 参加者画面（準備中） |
+| http://localhost:8080/speaker | ログインしていないので、パスワード入力に移動する |
+| パスワード `mutalk2026` を入れる | 講演者画面（準備中） |
+| http://localhost:8080/screen | ログイン後なら、スクリーン画面（準備中） |
 
-**② ルートが 8 本あるか**
+**② ルートが 12 本あるか**
 
 ```bash
 docker compose exec app php artisan route:list
 ```
 
-`/`・`screen`・`speaker`・`api/state`・`api/posts`・`.../answer`・`.../done`・`.../reactions` が並んでいれば OK です（Laravel が自動で足すルートも少し出ます）。
+`/`・`participant`・`speaker/login`（GET と POST）・`speaker/logout`・`speaker`・`screen`・`api/state`・`api/posts`・`.../answer`・`.../done`・`.../reactions` が並んでいれば OK です（Laravel が自動で足すルートも少し出ます）。
 
 **③ README の「起動のしかた」を、実際に打ったコマンドに書き直す**
 
@@ -570,6 +660,10 @@ docker compose exec app php artisan tinker --execute="echo App\Models\Reaction::
 | 参加者 | 新しい投稿が来ても読んでいる位置はずれない。未読の最初の投稿の上に **「ここから未読」の線**（未読が残っている間は動かさない） | B / #10 |
 | 参加者 | タブ（一覧・質問・感想）に **「未読N」**。カードが画面に6割以上映ったら「読んだ」にして数を減らす | B / #10 |
 | 参加者 | 記入欄は最初は出さない。**「質問する」「感想を書く」を押したら出る**。送信したら閉じる | B / #4・#10 |
+| 入口 | `/` で「参加者として入る」「講演者として入る」を選ぶ | 講演者＋まとめ役 / #16 |
+| 講演者 | パスワードで入る。`/speaker`・`/screen`・回答する・回答済みは講演者だけ | 裏側担当＋講演者＋まとめ役 / #17 |
+| 講演者 | 「スクリーンを開く」（新しいタブ）と、参加者画面をスマホ幅で横に表示（`iframe`） | 講演者＋まとめ役 / #18 |
+| 参加者 | ⭐ 幅 1024px 以上はパソコン用の2列、せまい時はスマホ幅 | 参加者担当 / #19 |
 | 参加者・講演者 | 講演タイトルは出さない | B・C / #4・#6 |
 | スクリーン | 質問の青い帯は **半透明**（後ろの映像が透ける） | C / #12 |
 | 講演者 | 質問は **届いた順**（反応の多い順に並べ替えない）。`#1` `#2` の番号つき。回答中の質問だけ一番上 | C / #13 |
@@ -617,7 +711,7 @@ docker compose exec app php artisan migrate:fresh --seed
 | `key:generate` | 自分用の鍵を作る |
 | `migrate:fresh --seed` | 自分のパソコンの DB に表とサンプルを作る |
 
-http://localhost:8080/ が開けば準備完了です。
+http://localhost:8080/ で入口が開けば準備完了です。
 
 ---
 

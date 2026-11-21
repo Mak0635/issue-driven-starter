@@ -25,8 +25,8 @@ Issue **#7〜#9** の手順書です。[Laravel 初期設定マニュアル](lar
 | --- | --- | --- | --- |
 | `GET /api/state` | `PostController@state` | **1（最優先。3画面すべてがこれを待っている）** | #7 |
 | `POST /api/posts` | `PostController@store` | 2 | #7 |
-| `POST /api/posts/{post}/answer` | `PostController@answer` | 3 | #9 |
-| `POST /api/posts/{post}/done` | `PostController@done` | 3 | #9 |
+| `POST /api/posts/{post}/answer` | `PostController@answer`（講演者だけ） | 3 | #9 |
+| `POST /api/posts/{post}/done` | `PostController@done`（講演者だけ） | 3 | #9 |
 | `POST /api/posts/{post}/reactions` | `ReactionController@toggle` | 4 | #8 |
 
 ルートはマニュアルの手順 5 で、もう `routes/web.php` に書いてあります。ここではコントローラーの中身だけを書きます。
@@ -153,6 +153,7 @@ public function store(Request $request)
 // POST /api/posts/{post}/answer 「回答する」
 public function answer(Post $post)
 {
+    abort_unless(session('is_speaker'), 403, '講演者だけが操作できます'); // ログインした講演者か確かめる（6 を参照）
     abort_if($post->type !== 'question', 422, '質問だけ回答中にできます');
 
     // 2 つの書きかえを「全部成功」か「全部なし」にする（途中で止まって回答中が 0 件や 2 件にならないように）
@@ -167,6 +168,7 @@ public function answer(Post $post)
 // POST /api/posts/{post}/done 「回答済みにする」
 public function done(Post $post)
 {
+    abort_unless(session('is_speaker'), 403, '講演者だけが操作できます');
     $post->update(['status' => 'answered']);
 
     return response()->json(['current_id' => null]);
@@ -175,6 +177,7 @@ public function done(Post $post)
 
 - `Post $post` と書くと、URL の `{post}` の番号の投稿を Laravel が探して渡してくれます（ルートモデルバインディング）。**ない番号なら自動で 404** を返すので、自分でチェックしなくて大丈夫です。
 - `DB::transaction` は「まとめて 1 つの作業」にする書き方です。
+- `abort_unless(条件, 403)` は「条件が成り立たなければ 403（禁止）で止める」書き方です。参加者が Console から `answer` を送っても、ここで断られます。
 
 ---
 
@@ -240,7 +243,7 @@ class ReactionController extends Controller
 
 POST は URL を開くだけでは試せません（CSRF トークンが必要）。次の手順で、開発者ツールの Console から試します。
 
-1. http://localhost:8080/ を開く（ページの `<meta name="csrf-token">` にトークンが入る）
+1. http://localhost:8080/participant を開く（ページの `<meta name="csrf-token">` にトークンが入る）。`answer` を試すときは、**先に講演者としてログイン** しておく
 2. 開発者ツール → **Console** に貼って Enter
 
 ```js
@@ -255,7 +258,7 @@ send('/api/posts', { type: 'question', body: 'テストの質問' }); // 201
 send('/api/posts', { type: 'question', body: '' });             // 422（空はダメ）
 send('/api/posts/2/reactions', { kind: '👀' });                  // on: true
 send('/api/posts/2/reactions', { kind: '👀' });                  // on: false（取り消し）
-send('/api/posts/2/answer');                                     // current_id: 2
+send('/api/posts/2/answer');                                     // 講演者なら current_id: 2 ／ ログインしていなければ 403
 send('/api/posts/999/answer');                                   // 404
 ```
 
@@ -265,14 +268,105 @@ send('/api/posts/999/answer');                                   // 404
 | 出た数字 | 意味 | よくある原因 |
 | --- | --- | --- |
 | 200 / 201 | 成功 | |
+| 403 | 禁止 | 講演者だけの操作（`answer` / `done`）を、ログインしていないブラウザから送った |
 | 404 | 見つからない | ない番号の投稿、URL の打ち間違い |
 | 419 | CSRF トークンがない・古い | `X-CSRF-TOKEN` を付けていない、ページを開き直していない |
 | 422 | チェックで弾かれた | 空の本文、`type` や `kind` の値がちがう |
+| 429 | 回数が多すぎる | パスワードを1分に6回以上まちがえた。1分待つ |
 | 500 | サーバーのエラー | `storage/logs/laravel.log` の一番下を見る |
 
 ---
 
-## 6. 終わったら
+## 6. 講演者のパスワード（SpeakerController）
+
+講演者だけが講演者画面・スクリーン・「回答する」を使えるようにします。パスワードは `.env` の `SPEAKER_PASSWORD` に書き、`config/app.php` から読みます（[laravel-setup.md の手順3](laravel-setup.md#3-envデータベースの設定)）。
+
+### しくみ
+```
+/speaker/login でパスワードを送る
+  → 正しければ、セッションに is_speaker = true と記録（このブラウザは講演者）
+  → /speaker・/screen・answer・done は、is_speaker があるか確かめる。なければ断る
+```
+
+### コード（`app/Http/Controllers/SpeakerController.php`）
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+
+class SpeakerController extends Controller
+{
+    // GET /speaker/login パスワードを入れる画面
+    public function loginForm(Request $request)
+    {
+        if ($request->session()->get('is_speaker')) {
+            return redirect('/speaker'); // もうログインしていれば、そのまま講演者画面へ
+        }
+        return view('speaker-login');
+    }
+
+    // POST /speaker/login パスワードを確かめる
+    public function login(Request $request)
+    {
+        $request->validate(['password' => 'required|string']);
+
+        $correct = (string) config('app.speaker_password');
+        // hash_equals は「かかった時間から答えを推測される」のを防ぐ比べ方
+        if ($correct === '' || ! hash_equals($correct, (string) $request->input('password'))) {
+            return back()->withErrors(['password' => 'パスワードがちがいます']);
+        }
+
+        $request->session()->regenerate();            // ログインしたらセッション ID を作り直す（なりすまし対策）
+        $request->session()->put('is_speaker', true); // このブラウザは講演者、と記録
+        return redirect('/speaker');
+    }
+
+    // POST /speaker/logout 講演者をやめる
+    public function logout(Request $request)
+    {
+        $request->session()->forget('is_speaker');
+        return redirect('/');
+    }
+
+    // GET /speaker 講演者画面（講演者だけ）
+    public function speaker(Request $request)
+    {
+        if (! $request->session()->get('is_speaker')) {
+            return redirect('/speaker/login');
+        }
+        return view('speaker');
+    }
+
+    // GET /screen スクリーン（講演者だけ。講演者画面の「スクリーンを開く」から開く）
+    public function screen(Request $request)
+    {
+        if (! $request->session()->get('is_speaker')) {
+            return redirect('/speaker/login');
+        }
+        return view('screen');
+    }
+}
+```
+
+| 書き方 | 意味 |
+| --- | --- |
+| `config('app.speaker_password')` | `.env` の `SPEAKER_PASSWORD` を読む（コードにパスワードを書かない） |
+| `back()->withErrors([...])` | 前の画面（パスワード入力）に戻して、`@error('password')` にメッセージを出す |
+| `session()->regenerate()` | ログインの前後で同じセッション ID を使い回さない（決まりごと）。講演者のブラウザの `visitor_id` も変わるが、講演者なので問題ない |
+| `->middleware('throttle:5,1')`（`routes/web.php`） | 1分に5回まで。超えると 429 |
+
+### 確認
+- [ ] `/speaker` を開くと `/speaker/login` に移動する
+- [ ] まちがったパスワードで「パスワードがちがいます」と出る
+- [ ] `mutalk2026` で講演者画面に入れる。そのあと `/screen` も開ける
+- [ ] シークレットウィンドウでは `/speaker` も `/screen` も開けず、Console から `answer` を送ると 403
+
+---
+
+## 7. 終わったら
 
 - [ ] `/api/state` の項目名が README と 1 つずつ一致している
 - [ ] 5 の Console のテストが全部、表のとおりの数字になる

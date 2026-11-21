@@ -18,11 +18,19 @@
 ## ファイルの持ち主
 | ファイル | 担当 |
 | --- | --- |
-| `routes/web.php`、`app/`、`database/`、`public/js/api.js` | スクリーン＋裏側担当 |
+| `routes/web.php`、`app/`（SpeakerController を含む）、`database/`、`config/app.php`、`public/js/api.js` | スクリーン＋裏側担当 |
 | `resources/views/screen.blade.php`、`public/js/screen.js` | スクリーン＋裏側担当 |
 | `resources/views/participant.blade.php`、`public/js/participant.js`、`mockups/participant.html` | 参加者担当 |
-| `resources/views/speaker.blade.php`、`public/js/speaker.js` | 講演者＋まとめ役 |
+| `resources/views/speaker.blade.php`、`public/js/speaker.js`、`resources/views/home.blade.php`、`resources/views/speaker-login.blade.php` | 講演者＋まとめ役 |
 | `resources/views/layouts/app.blade.php`、`README.md`、`docs/` | 講演者＋まとめ役 |
+
+## 画面のつながり
+- `/`＝入口（参加者／講演者を選ぶ）、`/participant`＝参加者画面、`/speaker/login`＝講演者のパスワード、`/speaker`＝講演者画面、`/screen`＝スクリーン
+- 講演者のパスワードは `.env` の `SPEAKER_PASSWORD` → `config('app.speaker_password')`。コードに書かない
+- ログインするとセッションに `is_speaker`。`/speaker`・`/screen`・`answer`・`done` はこれがないと断る（画面は `/speaker/login` へ、API は 403）
+- スクリーンは講演者画面の「スクリーンを開く」（新しいタブ）から開く
+- 講演者画面には、参加者画面を `<iframe src="/participant">`（幅 390px）で表示できる
+- 参加者画面は幅 1024px 以上（Tailwind の `lg:`）でパソコン用の2列、未満はスマホ幅。スクロールする場所は、せまい時はページ全体、広い時は `#list`
 
 ## 書き方
 - fetch は `public/js/api.js` の `getState()` / `post()` / `startPolling()` を使う（各画面で fetch を書き直さない）

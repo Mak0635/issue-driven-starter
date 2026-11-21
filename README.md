@@ -29,19 +29,27 @@
 8. [設計図（データベース・URL・API）](#8-設計図データベースurlapi)
 9. [こまったときは](#9-こまったときは)
 10. [提出前チェックリスト](#10-提出前チェックリスト)
-- [起動のしかた（Docker）](#起動のしかたdocker) / [Laravel 初期設定マニュアル](docs/laravel-setup.md) / [API の作り方](docs/api-guide.md) / [AI への頼み方](docs/ai-prompts.md) / [AI に最初に貼る説明](docs/ai-context.md)
+- [サイトを見るための手順](#サイトを見るための手順) / [Laravel 初期設定マニュアル](docs/laravel-setup.md) / [API の作り方](docs/api-guide.md) / [AI への頼み方](docs/ai-prompts.md) / [AI に最初に貼る説明](docs/ai-context.md)
 
 ---
 
 ## 1. このアプリでできること
 
-画面は **3つ** あります。
+Zoom のチャットに送る **入口のリンク（`/`）** から入り、「参加者」か「講演者」を選びます。講演者は **パスワード** を入れてから講演者画面に入ります。スクリーンは、講演者画面のボタンから開いて Zoom で画面共有します。
+
+```
+/（入口） ─┬─ 参加者として入る ──────────────▶ /participant（参加者画面）
+          └─ 講演者として入る ─▶ /speaker/login（パスワード）─▶ /speaker（講演者画面）
+                                                              └─「スクリーンを開く」─▶ /screen（新しいタブ → Zoom で共有）
+```
 
 | 画面 | だれが見る？ | できること |
 | --- | --- | --- |
-| **参加者画面** `/` | 会場の人（スマホ） | 「質問する」「感想を書く」を押すと記入欄が出て、匿名で送れる / みんなの投稿を **古い順（新しいものが下）** に見る。新着が来ても読んでいる位置はずれず、LINE のように **「ここから未読」の線** が出る / 投稿に絵文字👀💡🙌などでリアクション / いま答えている質問に「私も聞きたい👍」「共感❤️」を押す |
-| **スクリーン画面** `/screen` | Zoom で画面共有する | 新しい投稿が **右から左へ流れる**（質問＝半透明の青い帯、感想＝白い文字）/ 上に「いま回答中」の質問と 👍❤️ の数が出る |
-| **講演者画面** `/speaker` | 話す人 | 質問・感想をタブで切り替え / 質問は **届いた順** に `#1` `#2` の番号つきで並ぶ（反応の数で並べ替えない）/ 「回答する」ボタンで、その質問を「いま回答中」にする / 「回答済みにする」|
+| **入口** `/` | 全員 | 「参加者として入る」「講演者として入る」を選ぶ |
+| **講演者ログイン** `/speaker/login` | 講演者 | パスワードを入れる（`.env` の `SPEAKER_PASSWORD`）。まちがえると入れない |
+| **参加者画面** `/participant` | 会場の人（パソコン・スマホ） | **ウィンドウの幅で見た目が切りかわる**（広い＝パソコン用の2列、Zoom と並べてせまくした時＝スマホ幅）/ 「質問する」「感想を書く」を押すと記入欄が出て、匿名で送れる / みんなの投稿を **古い順（新しいものが下）** に見る。新着が来ても読んでいる位置はずれず、LINE のように **「ここから未読」の線** が出る / 投稿に絵文字👀💡🙌などでリアクション / いま答えている質問に「私も聞きたい👍」「共感❤️」を押す |
+| **スクリーン画面** `/screen`（講演者だけ） | Zoom で画面共有する | 新しい投稿が **右から左へ流れる**（質問＝半透明の青い帯、感想＝白い文字）/ 上に「いま回答中」の質問と 👍❤️ の数が出る |
+| **講演者画面** `/speaker`（講演者だけ） | 話す人 | 「スクリーンを開く」ボタン / 参考に **参加者画面をスマホ幅で横に表示** できる / 質問・感想をタブで切り替え / 質問は **届いた順** に `#1` `#2` の番号つきで並ぶ（反応の数で並べ替えない）/ 「回答する」ボタンで、その質問を「いま回答中」にする / 「回答済みにする」|
 
 > 🎯 目指す完成形は **プロトタイプのバージョン10** です: https://claude.ai/artifact/LyYXL8LSSM2NpAekLbBFkh 。講演タイトルはどの画面にも出しません。
 
@@ -152,6 +160,12 @@ Issue の **本文は [`docs/issues.md`](docs/issues.md) にまとめてあり�
 | 13 | 講演者画面: 質問を並べる・「回答する」ボタン | C | 2時間 | #6, #9 |
 | 14 | 通し確認とバグ直し | 全員 | 1時間 | ぜんぶ |
 | 15 | 技術の説明資料をまとめて提出する | 全員 | 30分 | #14 |
+| 16 | 入口の画面（参加者／講演者を選ぶ） | 講演者＋まとめ役 | 30分 | #2 |
+| 17 | 講演者のパスワード | 裏側担当（コントローラー）＋講演者＋まとめ役（画面） | 1時間 | #2 |
+| 18 | 講演者画面: 「スクリーンを開く」と参加者画面の小窓 | 講演者＋まとめ役 | 30分 | #6, #17 |
+| 19 | ⭐ 参加者画面: パソコン幅（2列）のレスポンシブ | 参加者担当 | 1時間 | #10 |
+
+> 今の担当の呼び方は「スクリーン＋裏側担当」「参加者担当」「講演者＋まとめ役」です。表の A＝スクリーン＋裏側担当、B＝参加者担当、C の講演者画面＝講演者＋まとめ役、C のスクリーン＝スクリーン＋裏側担当 と読みかえてください。
 
 ### Issue につけるラベル（#1 で作る）
 - `担当:A` `担当:B` `担当:C` … だれのカードか
@@ -235,12 +249,11 @@ git merge main
 
 | ファイル | 担当 |
 | --- | --- |
-| `routes/web.php`, `app/Http/Controllers/*`, `app/Models/*`, `database/*` | A |
-| `resources/views/participant.blade.php`, `public/js/participant.js` | B |
-| `resources/views/screen.blade.php`, `public/js/screen.js` | C |
-| `resources/views/speaker.blade.php`, `public/js/speaker.js` | C |
-| `resources/views/layouts/app.blade.php`（共通の head, Tailwind 読み込み） | A が最初に作る。変えたい時はAに相談 |
-| `README.md` | だれでも（説明の表に追記するとき） |
+| `routes/web.php`, `app/`（コントローラー・モデル）, `database/`, `config/app.php`, `public/js/api.js` | スクリーン＋裏側担当 |
+| `resources/views/screen.blade.php`, `public/js/screen.js` | スクリーン＋裏側担当 |
+| `resources/views/participant.blade.php`, `public/js/participant.js` | 参加者担当 |
+| `resources/views/speaker.blade.php`, `public/js/speaker.js`, `resources/views/speaker-login.blade.php`, `resources/views/home.blade.php` | 講演者＋まとめ役 |
+| `resources/views/layouts/app.blade.php`, `README.md`, `docs/` | 講演者＋まとめ役 |
 
 ---
 
@@ -275,11 +288,30 @@ git merge main
 
 ### 画面の URL
 
-| URL | 画面 | 担当 |
-| --- | --- | --- |
-| `GET /` | 参加者画面 | B |
-| `GET /screen` | スクリーン画面 | C |
-| `GET /speaker` | 講演者画面 | C |
+| URL | 画面 | だれでも開ける？ | 画面の担当 |
+| --- | --- | --- | --- |
+| `GET /` | 入口（参加者／講演者を選ぶ） | ✅ | 講演者＋まとめ役 |
+| `GET /participant` | 参加者画面 | ✅ | 参加者担当 |
+| `GET /speaker/login` | 講演者のパスワード入力 | ✅ | 講演者＋まとめ役 |
+| `POST /speaker/login` | パスワードを確かめる（1分に5回まで） | ✅ | 裏側担当 |
+| `POST /speaker/logout` | 講演者をやめる | 講演者だけ | 裏側担当 |
+| `GET /speaker` | 講演者画面 | **講演者だけ**（ログインしていなければ `/speaker/login` へ） | 講演者＋まとめ役 |
+| `GET /screen` | スクリーン画面 | **講演者だけ**（同上） | スクリーン＋裏側担当 |
+
+### 講演者のパスワード
+
+- パスワードは `.env` の `SPEAKER_PASSWORD` に書く（`config/app.php` の `speaker_password` から読む）。コードには書かない
+- 正しければ、セッションに「この人は講演者」（`is_speaker`）と記録する。`/speaker`・`/screen`・`answer`・`done` はこれを確かめる
+- **`answer` と `done`（回答する・回答済みにする）は講演者だけ**。参加者が Console から送っても 403 で断る
+- まちがいを何度も試せないように、`POST /speaker/login` は1分に5回まで（Laravel の `throttle`）
+- くわしい作り方は [docs/api-guide.md の 6](docs/api-guide.md#6-講演者のパスワードspeakercontroller)
+
+### 参加者画面のレスポンシブ
+
+- **幅 1024px 未満**（Zoom と並べてウィンドウをせまくした時・スマホ・講演者画面の中の小窓）：今のスマホ幅の見た目。上に「いま回答中」とタブ、下に記入欄を固定
+- **幅 1024px 以上**（パソコンで参加者画面だけを開いた時）：2列。左に「タブ＋一覧」（一覧だけがスクロール）、右に「いま回答中＋記入欄」を固定
+- Tailwind の `lg:` の class を足して作る（CSS は書かない）。JS は、スクロールする場所が幅で変わる（せまい＝ページ全体、広い＝`#list`）ことに気をつける
+- 講演者画面の小窓は `<iframe src="/participant">` を幅 390px で置くだけ。中の幅がせまいので、自動でスマホ幅になる
 
 ### API（JavaScript から `fetch` で呼ぶURL）
 
@@ -291,8 +323,8 @@ POST のときは、ヘッダーに **CSRFトークン** をつけます（下�
 | `GET /api/state` | なし | 投稿全部と「いま回答中」の情報を返す（参加者は3秒、スクリーン・講演者は2秒ごとに呼ぶ） |
 | `POST /api/posts` | `{ "type": "question", "body": "..." }` | 投稿を保存。空や121文字以上はエラー（422） |
 | `POST /api/posts/{id}/reactions` | `{ "kind": "👀" }`（または `"like"` / `"heart"`） | 押してなければ追加、押してあれば取り消し |
-| `POST /api/posts/{id}/answer` | なし | その質問を `answering` に。前に回答中だった質問は `answered` に |
-| `POST /api/posts/{id}/done` | なし | その質問を `answered` に |
+| `POST /api/posts/{id}/answer` | なし | **講演者だけ**。その質問を `answering` に。前に回答中だった質問は `answered` に |
+| `POST /api/posts/{id}/done` | なし | **講演者だけ**。その質問を `answered` に |
 
 #### `GET /api/state` が返す JSON の形（これが一番大事な約束）
 
@@ -404,26 +436,27 @@ function flow(post) {
 - [ ] スマホ2台以上から同時に投稿して、スクリーンに流れる
 - [ ] 空の投稿・121文字の投稿が弾かれる
 - [ ] `<script>alert(1)</script>` と投稿しても、そのまま文字として表示される（アラートが出ない）
+- [ ] 講演者のパスワードをまちがえると入れない。ログインしないと `/speaker` と `/screen` が開けない
+- [ ] 参加者のブラウザの Console から `answer` を送っても 403 で断られる
+- [ ] 参加者画面が、ウィンドウを広げるとパソコン用の2列、せまくするとスマホ幅になる
 - [ ] CSS ファイル・`<style>` タグを使っていない（`grep -rn "<style" resources` で確認）
 - [ ] 「2. 使う道具」の **範囲外の技術と理由** の表が埋まっている
-- [ ] 下の「起動のしかた」が実際の手順と合っている
+- [ ] 下の「サイトを見るための手順」が実際の手順と合っている
 
 ---
 
-## 起動のしかた（Docker）
+## サイトを見るための手順
 
-> 📘 **はじめて Laravel を作る手順（A さん・#2 / #3）は [docs/laravel-setup.md](docs/laravel-setup.md) にまとめています。**
-> 下は、A さんの PR がマージされたあとに **B・C さんが自分のパソコンで動かす手順** です。`app` は `docker-compose.yml` の PHP のサービス名に置きかえてください。
+### 1. Docker Desktop を起動する
 
-```bash
-git switch main
-```
-```bash
-git pull origin main
-```
+### 2. コンテナを起動する
+ターミナルでこのリポジトリのフォルダに移動してから、以下のコマンドを実行します。
 ```bash
 docker compose up -d
 ```
+
+### 3. 初回だけ：Laravel の準備をする
+clone したあと、最初の1回だけ実行します（`vendor/` と `.env` は Git に入っていないため）。
 ```bash
 docker compose exec app composer install
 ```
@@ -437,9 +470,28 @@ docker compose exec app php artisan key:generate
 docker compose exec app php artisan migrate:fresh --seed
 ```
 
-ブラウザで開く（ポートは `docker-compose.yml` の `ports:` に合わせる）:
-- 参加者: http://localhost:8080/
-- スクリーン: http://localhost:8080/screen
-- 講演者: http://localhost:8080/speaker
+### 4. ブラウザで開く
+**http://localhost:8080/** を開き、「参加者として入る」か「講演者として入る」を選びます。
 
-うまく動かないときは [docs/laravel-setup.md の「こまったとき」](docs/laravel-setup.md#こまったとき) を見てください。
+| 画面 | URL | 入り方 |
+| --- | --- | --- |
+| 入口 | http://localhost:8080/ | ここから始める |
+| 参加者画面 | http://localhost:8080/participant | 入口で「参加者として入る」 |
+| 講演者画面 | http://localhost:8080/speaker | 入口で「講演者として入る」→ パスワード **`mutalk2026`**（`.env.example` の `SPEAKER_PASSWORD`） |
+| スクリーン画面 | http://localhost:8080/screen | 講演者画面の「スクリーンを開く」 |
+
+### 5. 動作確認（3画面のつながり）
+1. ブラウザで講演者としてログインし、「スクリーンを開く」でスクリーンを開く
+2. **別のブラウザかシークレットウィンドウ** で入口から「参加者として入る」。スクリーンと左右に並べる（参加者画面がスマホ幅に切りかわる）
+3. 参加者画面で「質問する」を押して送信する → 数秒でスクリーンに流れる
+4. 講演者画面で、その質問の「回答する」を押す → 参加者画面の上とスクリーンの上に「いま回答中」が出る
+
+### ★ うまく動かないとき
+一度止めてから、起動し直します。
+```bash
+docker compose down
+```
+```bash
+docker compose up -d
+```
+それでもダメなら [docs/laravel-setup.md の「こまったとき」](docs/laravel-setup.md#こまったとき) を見てください。
